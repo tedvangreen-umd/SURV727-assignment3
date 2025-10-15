@@ -1,0 +1,299 @@
+---
+title: "Assignment 3"
+subtitle: "Due at 11:59pm on October 14."
+format: pdf
+editor: visual
+---
+
+You may work in pairs or individually for this assignment. Make sure you join a group in Canvas if you are working in pairs. Turn in this assignment as an HTML or PDF file to ELMS. Make sure to include the R Markdown or Quarto file that was used to generate it. Include the GitHub link for the repository containing these files.
+
+```{r}
+library(xml2)
+library(rvest)
+library(tidyverse)
+library(knitr)
+library(mdsr)
+library(quanteda)
+library(lubridate)
+library(ggplot2)
+
+
+```
+
+## Web Scraping
+
+In this assignment, your task is to scrape some information from Wikipedia. We start with the following page about Grand Boulevard, a Chicago Community Area.
+
+<https://en.wikipedia.org/wiki/Grand_Boulevard,_Chicago>
+
+The ultimate goal is to gather the table "Historical population" and convert it to a `data.frame`.
+
+As a first step, read in the html page as an R object. Extract the tables from this object (using the `rvest` package) and save the result as a new object. Follow the instructions if there is an error. Use `str()` on this new object -- it should be a list. Try to find the position of the "Historical population" in this list since we need it in the next step.
+
+Extract the "Historical population" table from the list and save it as another object. You can use subsetting via `[[…]]` to extract pieces from a list. Print the result.
+
+You will see that the table needs some additional formatting. Keep only want rows and columns with actual values.
+
+```{r}
+
+#Reading in the html page
+Grand_Boulevard <- read_html("https://en.wikipedia.org/wiki/Grand_Boulevard,_Chicago")
+
+#Extracting the tables from the object
+Grand_Boulevard_scrape <- html_table(Grand_Boulevard, header = NA, trim = TRUE, fill = FALSE, dec = ".")
+
+#Extracting the historical population list and save
+Grand_Boulevard_histpop <- Grand_Boulevard_scrape [[2]] 
+head(Grand_Boulevard_histpop)
+
+#Cleaning the table (only keep first two columns of the table)
+Grand_Boulevard_histpop_clean <- Grand_Boulevard_histpop[-c(3,4)]
+Grand_Boulevard_histpop_clean <- Grand_Boulevard_histpop_clean[-c(11), ]
+head(Grand_Boulevard_histpop_clean)
+
+```
+
+## Expanding to More Pages
+
+That's it for this page. However, we may want to repeat this process for other community areas. The Wikipedia page <https://en.wikipedia.org/wiki/Grand_Boulevard,_Chicago> has a section on "Places adjacent to Grand Boulevard, Chicago" at the bottom. Can you find the corresponding table in the list of tables that you created earlier? Extract this table as a new object.
+
+```{r}
+
+#Finding and saving the places adjacent to Grand Boulevard 
+Grand_Boulevard_adjacent <- Grand_Boulevard_scrape [[4]] 
+head(Grand_Boulevard_adjacent, 5) #It says I have 5 rows, but I see only 3 below. Looking at the data frame itself, I can see rows 2 and 4 are totally empty. So that I don't have issues below, I am going to delete those rows here.
+
+#Removing empty rows
+Grand_Boulevard_adjacent <- Grand_Boulevard_adjacent[-c(2,4), ]
+head(Grand_Boulevard_adjacent, 5)
+
+```
+
+Then, grab the community areas east of Grand Boulevard and save them as a character vector. Print the result.
+
+```{r}
+
+comm_areas_east <- Grand_Boulevard_adjacent$X1 
+print(comm_areas_east)
+
+```
+
+We want to use this list to create a loop that extracts the population tables from the Wikipedia pages of these places. To make this work and build valid urls, we need to replace empty spaces in the character vector with underscores. The resulting vector should look like this: "Oakland,\_Chicago" "Kenwood,\_Chicago" "Hyde_Park,\_Chicago"
+
+```{r}
+
+#replacing the saces with the above back slashes 
+comm_areas_east_list <- comm_areas_east %>% 
+  str_replace_all(" ", "_")  
+
+#print(comm_areas_east_list)
+
+```
+
+Build a loop to grab the population tables from each page. Add columns to the original table using `cbind()`.
+
+```{r}
+
+## building a loop ##
+
+for(i in seq_along(comm_areas_east_list)) {
+  place <- comm_areas_east_list[i]
+  url <- paste0("https://en.wikipedia.org/wiki/",place)
+  src <- read_html(url)
+  print(url)
+  
+  get_tables <- html_table(src, header = NA, trim = TRUE, fill = FALSE, dec = ".")
+  hist_pop_table <- get_tables [[2]] 
+  hist_pop_table_clean <- hist_pop_table[-c(3,4)]
+  hist_pop_table_clean <- hist_pop_table_clean[-c(11), ]
+  hist_pop_table_clean$place_clean <- sub(",_Chicago$", "", place)
+  names(hist_pop_table_clean)[2] <- paste0(hist_pop_table_clean$place_clean, " Population")
+  assign(paste0(hist_pop_table_clean$place_clean, "_histpop_clean"), hist_pop_table_clean)
+
+}
+
+
+#First, cleaning the original table to match the looped tables
+Grand_Boulevard_histpop_clean <- Grand_Boulevard_histpop_clean %>%
+  mutate(place_clean = "Grand_Boulevard") %>%
+  rename (Grand_Boulevard_Population = Pop.) 
+
+#Using cbind to add new tables to the original table
+final_table <- cbind(Grand_Boulevard_histpop_clean, Armour_Square_histpop_clean, Fuller_Park_histpop_clean, New_City_histpop_clean)
+
+
+#cleaning up the final table 
+final_table_clean <- final_table[, -c(3, 4, 6, 7, 9, 10, 12)] #deleting the census columns that are exactly the same, and the place variable
+head(final_table_clean)
+kable(final_table_clean)
+
+
+```
+
+```{r}
+
+### OLD: FIRST SHOWING THE SAME LINES OF CODE WORK ON ALL THREE WIKI PAGES ###
+
+
+###Armour_Square###
+
+#Reading in the html page
+#Armour_Square <- read_html("https://en.wikipedia.org/wiki/Armour_Square,_Chicago")
+
+#Extracting the tables from the object
+#Armour_Square_scrape <- html_table(Armour_Square, header = NA, trim = TRUE, fill = FALSE, dec = ".")
+
+#Extracting the historical population list and save
+#Armour_Square_histpop <- Armour_Square_scrape [[2]] 
+#head(Armour_Square_histpop)
+
+#Cleaning the table (only keep first two columns of the table)
+#Armour_Square_histpop_clean <- Armour_Square_histpop[-c(3,4)]
+#head(Armour_Square_histpop_clean)
+
+
+### Fuller_Park ###
+
+#Fuller_Park <- read_html("https://en.wikipedia.org/wiki/Fuller_Park,_Chicago")
+
+#Extracting the tables from the object
+#Fuller_Park_scrape <- html_table(Fuller_Park, header = NA, trim = TRUE, fill = FALSE, dec = ".")
+
+#Extracting the historical population list and save
+#Fuller_Park_histpop <- Fuller_Park_scrape [[2]] 
+#head(Fuller_Park_histpop)
+
+#Cleaning the table (only keep first two columns of the table)
+#Fuller_Park_histpop_clean <- Fuller_Park_histpop[-c(3,4)]
+#head(Fuller_Park_histpop_clean)
+
+
+### Fuller_Park ###
+
+#New_City <- read_html("https://en.wikipedia.org/wiki/New_City,_Chicago")
+
+#Extracting the tables from the object
+#New_City_scrape <- html_table(New_City, header = NA, trim = TRUE, fill = FALSE, dec = ".")
+
+#Extracting the historical population list and save
+#New_City_histpop <- New_City_scrape [[2]] 
+#head(New_City_histpop)
+
+#Cleaning the table (only keep first two columns of the table)
+#New_City_histpop_clean <- New_City_histpop[-c(3,4)]
+#head(New_City_histpop_clean)
+
+```
+
+## Scraping and Analyzing Text Data
+
+Suppose we wanted to take the actual text from the Wikipedia pages instead of just the information in the table. Our goal in this section is to extract the text from the body of the pages, then do some basic text cleaning and analysis.
+
+First, scrape just the text without any of the information in the margins or headers. For example, for "Grand Boulevard", the text should start with, "**Grand Boulevard** on the [South Side](https://en.wikipedia.org/wiki/South_Side,_Chicago "South Side, Chicago") of [Chicago](https://en.wikipedia.org/wiki/Chicago "Chicago"), [Illinois](https://en.wikipedia.org/wiki/Illinois "Illinois"), is one of the ...". Make sure all of the text is in one block by using something like the code below (I called my object `description`).
+
+```{r}
+
+#Reminder of the text I already ran
+#Grand_Boulevard <- read_html("https://en.wikipedia.org/wiki/Grand_Boulevard,_Chicago")
+
+text_pull <- Grand_Boulevard %>%  
+  html_elements("p")
+
+text_pull2 <- text_pull %>%
+  html_text(trim = T)
+
+text_pull3 <- text_pull2 %>% 
+  paste(collapse = ' ')
+
+text_pull3
+
+```
+
+Using a similar loop as in the last section, grab the descriptions of the various communities areas. Make a tibble with two columns: the name of the location and the text describing the location.
+
+```{r}
+
+
+
+for(i in seq_along(comm_areas_east_list)) {
+  place <- comm_areas_east_list[i]
+  url <- paste0("https://en.wikipedia.org/wiki/",place)
+  src <- read_html(url)
+  
+  text_pull <- src %>%  
+  html_elements("p")
+  
+  text_pull2 <- text_pull %>%
+  html_text(trim = T)
+
+  text_pull3 <- text_pull2 %>% 
+  paste(collapse = ' ')
+  
+  text_table <- bind_rows(
+    text_table,
+    tibble(
+      community   = sub(",?_Chicago$", "", place),  
+      description = text_pull3
+    )
+  )
+}
+
+kable(text_table)
+
+
+```
+
+Let's clean the data using `tidytext`. If you have trouble with this section, see the example shown in <https://www.tidytextmining.com/tidytext.html>
+
+```{r}
+
+library(tidytext)
+
+```
+
+Create tokens using `unnest_tokens`. Make sure the data is in one-token-per-row format. Remove any stop words within the data. What are the most common words used overall?
+
+```{r}
+
+#create tokens, one token per row format  
+T_corpus <- corpus(text_pull3)
+T_tokens <- tokens(T_corpus, what = c("word"))
+
+
+#removing stop words 
+#print("English stopwords:"); 
+#stopwords("en")
+T_tokens_cleaned <- T_tokens %>%
+                    tokens_tolower() %>% #removing capitalization
+                    tokens(remove_punct = TRUE) %>% #removing punctuation
+                    tokens_remove(stopwords("en")) %>% #removing stopworks
+                    tokens_wordstem(language = "en")
+#T_tokens
+#T_tokens_cleaned    
+
+#most common stop words
+T_tokens_dfm <- dfm(T_tokens_cleaned)
+topfeatures(T_tokens_dfm) 
+
+
+```
+
+Plot the most common words within each location. What are some of the similarities between the locations? What are some of the differences?
+
+```{r}
+
+topfeatures(T_tokens_dfm, 
+            groups = "community", 
+            n = 10)
+
+
+T_tokens_dfm %>%
+  count(description, sort = TRUE) %>%
+  filter(n > 10) %>%
+  mutate(word = reorder(description, n)) %>%
+  ggplot(aes(n, description)) +
+  geom_col() +
+  labs(y = NULL)
+
+
+```
